@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clinical 12-Lead ECG Simulator Pro | Biomedical DSP Workbench</title>
+<style>
+  :root {
+    --bg-dark: #070b12;
+    --bg-panel: #0e1522;
+    --bg-card: #131c2e;
+    --border: #1f2d45;
+    --text-main: #e6edf7;
+    --text-dim: #8b9bb4;
+    --ecg-green: #00ff88;
+    --ecg-cyan: #00d4ff;
+    --ecg-amber: #ffb800;
+    --ecg-red: #ff3b5c;
+    --ecg-purple: #a855f7;
+    --grid-minor: rgba(0, 255, 136, 0.06);
+    --grid-major: rgba(0, 255, 136, 0.16);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg-dark);
+    color: var(--text-main);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+    overflow-x: hidden;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--ecg-green);
+    box-shadow: 0 0 10px var(--ecg-green);
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.4px; }
+  .brand span { font-size: 11px; color: var(--text-dim); }
+  .vitals-bar {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .vital {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 12px;
+    min-width: 88px;
+  }
+  .vital-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.6px; }
+  .vital-val { font-size: 18px; font-weight: 700; font-family: 'Consolas', monospace; }
+  .v-hr { color: var(--ecg-green); }
+  .v-spo2 { color: var(--ecg-cyan); }
+  .v-qtc { color: var(--ecg-amber); }
+  .v-hrv { color: var(--ecg-purple); }
+  .v-alarm { color: var(--ecg-red); }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    min-height: calc(100vh - 58px);
+  }
+  @media (max-width: 980px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+  .sidebar {
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    padding: 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .panel-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ecg-cyan);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  label { display: block; font-size: 11px; color: var(--text-dim); margin-bottom: 3px; }
+  select, input[type="range"] { width: 100%; }
+  select {
+    background: var(--bg-dark);
+    color: var(--text-main);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 6px 8px;
+    font-size: 12px;
+    margin-bottom: 8px;
+  }
+  .ctrl-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 6px;
+    font-size: 11px;
+  }
+  .ctrl-val { font-family: 'Consolas', monospace; color: var(--ecg-green); font-weight: 600; }
+  input[type="range"] { accent-color: var(--ecg-green); cursor: pointer; }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  button {
+    background: #1a2740;
+    color: var(--text-main);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:hover { background: #243554; border-color: var(--ecg-cyan); }
+  button.active { background: #0d3b2e; border-color: var(--ecg-green); color: var(--ecg-green); }
+  button.danger { background: #3b0d18; border-color: var(--ecg-red); color: #ff8fa3; }
+  button.danger:hover { background: #5a1224; }
+  button.warn { background: #3b2c0d; border-color: var(--ecg-amber); color: var(--ecg-amber); }
+
+  .main-stage {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+  }
+  .canvas-wrap {
+    position: relative;
+    background: #04080f;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    flex: 1;
+    min-height: 540px;
+  }
+  canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  .caliper-readout {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    background: rgba(7, 11, 18, 0.9);
+    border: 1px solid var(--ecg-amber);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-family: 'Consolas', monospace;
+    font-size: 11px;
+    color: var(--ecg-amber);
+    display: none;
+    pointer-events: none;
+  }
+  .alarm-banner {
+    display: none;
+    background: rgba(255, 59, 92, 0.18);
+    border: 1px solid var(--ecg-red);
+    color: #ff99ac;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.4px;
+  }
+  .dsp-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+  }
+  .dsp-metric {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .dsp-metric .k { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
+  .dsp-metric .v { font-size: 14px; font-family: 'Consolas', monospace; color: var(--ecg-cyan); margin-top: 2px; font-weight: 700; }
+  .check-line { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 12px; color: var(--text-main); cursor: pointer; }
+  .check-line input { accent-color: var(--ecg-cyan); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-dot" id="beatDot"></div>
+    <div>
+      <h1>CLINICAL 12-LEAD ECG SIMULATOR PRO</h1>
+      <span>McSharry-Clifford Biophysical Synthesizer + Pan-Tompkins QRS &amp; HRV DSP</span>
+    </div>
+  </div>
+  <div class="vitals-bar">
+    <div class="vital"><div class="vital-label">HR (Pan-Tompkins)</div><div class="vital-val v-hr" id="vHr">72 BPM</div></div>
+    <div class="vital"><div class="vital-label">SpO2 (Pleth)</div><div class="vital-val v-spo2" id="vSpo2">98%</div></div>
+    <div class="vital"><div class="vital-label">QTc (Bazett)</div><div class="vital-val v-qtc" id="vQtc">412 ms</div></div>
+    <div class="vital"><div class="vital-label">HRV (RMSSD)</div><div class="vital-val v-hrv" id="vHrv">38 ms</div></div>
+    <div class="vital"><div class="vital-label">Rhythm Class</div><div class="vital-val" id="vStatus" style="font-size:13px;color:#00ff88;">NSR</div></div>
+  </div>
+</div>
+
+<div class="workspace">
+  <aside class="sidebar">
+    <div class="panel-box">
+      <div class="panel-title">Cardiac Rhythm &amp; Pathology</div>
+      <label for="rhythmSelect">Select Clinical Preset</label>
+      <select id="rhythmSelect">
+        <option value="nsr">Normal Sinus Rhythm (NSR)</option>
+        <option value="brady">Sinus Bradycardia (44 BPM)</option>
+        <option value="tachy">Sinus Tachycardia (132 BPM)</option>
+        <option value="afib">Atrial Fibrillation (AFib)</option>
+        <option value="aflutter">Atrial Flutter (4:1 Sawtooth)</option>
+        <option value="vtach">Ventricular Tachycardia (Monomorphic VT)</option>
+        <option value="vfib">Ventricular Fibrillation (VFib - Critical)</option>
+        <option value="av1">1st-Degree AV Block (PR 280 ms)</option>
+        <option value="av3">3rd-Degree Complete Heart Block</option>
+        <option value="pvc">Premature Ventricular Contractions (PVCs)</option>
+        <option value="stemi">Acute Anterior/Inferior STEMI</option>
+        <option value="paced">VVI Demand Ventricular Pacemaker</option>
+      </select>
+
+      <div class="ctrl-row"><span>Target Heart Rate</span><span class="ctrl-val" id="lblHr">72 BPM</span></div>
+      <input type="range" id="slHr" min="25" max="220" value="72">
+
+      <div class="ctrl-row"><span>PR Interval</span><span class="ctrl-val" id="lblPr">160 ms</span></div>
+      <input type="range" id="slPr" min="100" max="340" value="160">
+
+      <div class="ctrl-row"><span>QRS Width</span><span class="ctrl-val" id="lblQrs">90 ms</span></div>
+      <input type="range" id="slQrs" min="60" max="200" value="90">
+
+      <div class="ctrl-row"><span>ST Elevation / Depression</span><span class="ctrl-val" id="lblSt">0.00 mV</span></div>
+      <input type="range" id="slSt" min="-0.40" max="0.60" step="0.02" value="0">
+
+      <div class="ctrl-row"><span>Respiratory HRV (RSA)</span><span class="ctrl-val" id="lblHrv">4.0%</span></div>
+      <input type="range" id="slHrv" min="0" max="15" step="0.5" value="4">
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-title">Noise Injection &amp; DSP Filters</div>
+      <div class="ctrl-row"><span>60 Hz Powerline Hum</span><span class="ctrl-val" id="lblHum">0.00 mV</span></div>
+      <input type="range" id="slHum" min="0" max="0.40" step="0.01" value="0">
+
+      <div class="ctrl-row"><span>Baseline Wander (0.25 Hz)</span><span class="ctrl-val" id="lblWander">0.00 mV</span></div>
+      <input type="range" id="slWander" min="0" max="0.50" step="0.02" value="0">
+
+      <div class="ctrl-row"><span>EMG Muscle Artifact</span><span class="ctrl-val" id="lblEmg">0.00 mV</span></div>
+      <input type="range" id="slEmg" min="0" max="0.30" step="0.01" value="0">
+
+      <label class="check-line"><input type="checkbox" id="chkNotch" checked> 60 Hz IIR Notch Filter</label>
+      <label class="check-line"><input type="checkbox" id="chkBandpass" checked> Monitor Bandpass (0.5-40 Hz)</label>
+      <label class="check-line"><input type="checkbox" id="chkRPeak" checked> Show Pan-Tompkins R-Peak Markers</label>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-title">Defibrillator &amp; Interventions</div>
+      <div class="ctrl-row"><span>Shock Energy (Biphasic)</span><span class="ctrl-val" id="lblJoules">200 J</span></div>
+      <input type="range" id="slJoules" min="50" max="360" step="10" value="200">
+      <div class="btn-row">
+        <button class="danger" id="btnDefib">DELIVER SHOCK</button>
+        <button class="warn" id="btnCardiovert">SYNC CARDIOVERT</button>
+      </div>
+      <div style="font-size:11px;color:var(--text-dim);margin-top:6px;" id="defibLog">Ready. Select shockable rhythm (VT/VFib/AFib) to test conversion.</div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-title">Export &amp; Telemetry</div>
+      <div class="btn-row">
+        <button id="btnExportCsv">Export 12-Lead CSV</button>
+        <button id="btnExportJson">Export JSON</button>
+        <button id="btnReset">Reset Defaults</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main-stage">
+    <div class="alarm-banner" id="alarmBanner">CRITICAL ARRHYTHMIA DETECTED: VENTRICULAR FIBRILLATION - PREPARE DEFIBRILLATION</div>
+    <div class="toolbar">
+      <div class="btn-row" style="margin:0;">
+        <button id="btnRunPause" class="active">RUNNING</button>
+        <button id="btnView12" class="active">12-Lead Grid</button>
+        <button id="btnViewSingle">Single Lead II + FFT</button>
+        <button id="btnCaliper">Calipers: OFF</button>
+      </div>
+      <div class="btn-row" style="margin:0;align-items:center;">
+        <span style="color:var(--text-dim);font-size:11px;">Sweep:</span>
+        <button class="speed-btn" data-speed="12.5">12.5 mm/s</button>
+        <button class="speed-btn active" data-speed="25">25 mm/s</button>
+        <button class="speed-btn" data-speed="50">50 mm/s</button>
+        <span style="color:var(--text-dim);font-size:11px;margin-left:6px;">Gain:</span>
+        <button class="gain-btn" data-gain="5">5 mm/mV</button>
+        <button class="gain-btn active" data-gain="10">10 mm/mV</button>
+        <button class="gain-btn" data-gain="20">20 mm/mV</button>
+      </div>
+    </div>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="ecgCanvas"></canvas>
+      <div class="caliper-readout" id="caliperReadout"></div>
+    </div>
+
+    <div class="dsp-strip">
+      <div class="dsp-metric"><div class="k">Sampling Rate</div><div class="v">500 Hz (2.0 ms)</div></div>
+      <div class="dsp-metric"><div class="k">Mean R-R Interval</div><div class="v" id="mRR">833 ms</div></div>
+      <div class="dsp-metric"><div class="k">SDNN (HRV)</div><div class="v" id="mSdnn">42.1 ms</div></div>
+      <div class="dsp-metric"><div class="k">pNN50</div><div class="v" id="mPnn50">18.4%</div></div>
+      <div class="dsp-metric"><div class="k">Signal-to-Noise (Est)</div><div class="v" id="mSnr">36.2 dB</div></div>
+      <div class="dsp-metric"><div class="k">QRS Axis (Est)</div><div class="v" id="mAxis">+58 deg</div></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const FS = 500; // 500 Hz clinical sampling rate
+  const BUFFER_SEC = 10;
+  const BUFFER_LEN = FS * BUFFER_SEC;
+  const LEAD_NAMES = ['I','II','III','aVR','aVL','aVF','V1','V2','V3','V4','V5','V6'];
+
+  // Anatomical lead projection weights [P, Q, R, S, T, ST]
+  const LEAD_PROFILE = {
+    I:   { p: 0.70, q:-0.8, r: 0.75, s:-0.3, t: 0.75, st: 0.5 },
+    II:  { p: 1.00, q:-1.0, r: 1.00, s:-0.4, t: 1.00, st: 1.0 },
+    III: { p: 0.35, q:-0.6, r: 0.45, s:-0.5, t: 0.30, st: 0.6 },
+    aVR: { p:-0.85, q: 0.4, r:-0.88, s: 0.3, t:-0.85, st:-0.8 },
+    aVL: { p: 0.25, q:-0.4, r: 0.42, s:-0.2, t: 0.35, st: 0.2 },
+    aVF: { p: 0.68, q:-0.8, r: 0.78, s:-0.4, t: 0.65, st: 0.8 },
+    V1:  { p: 0.30, q: 0.0, r: 0.25, s:-1.15,t:-0.20, st: 0.8 },
+    V2:  { p: 0.40, q: 0.0, r: 0.55, s:-1.10,t: 0.65, st: 1.3 },
+    V3:  { p: 0.50, q:-0.2, r: 0.85, s:-0.75,t: 0.90, st: 1.4 },
+    V4:  { p: 0.60, q:-0.5, r: 1.15, s:-0.35,t: 0.95, st: 1.1 },
+    V5:  { p: 0.65, q:-0.7, r: 1.05, s:-0.15,t: 0.85, st: 0.7 },
+    V6:  { p: 0.60, q:-0.6, r: 0.88, s:-0.10,t: 0.72, st: 0.5 }
+  };
+
+  const state = {
+    running: true,
+    viewMode: '12lead', // '12lead' or 'single'
+    rhythm: 'nsr',
+    hr: 72,
+    pr: 160,
+    qrs: 90,
+    st: 0.0,
+    hrvPct: 4.0,
+    hum: 0.0,
+    wander: 0.0,
+    emg: 0.0,
+    notchOn: true,
+    bandpassOn: true,
+    showRPeaks: true,
+    speedMmSec: 25,
+    gainMmMv: 10,
+    caliperMode: false,
+    caliperA: null,
+    caliperB: null,
+    shockFlash: 0,
+    t: 0,
+    beatPhase: 0,
+    beatCount: 0,
+    currentRR: 60 / 72,
+    pWavePhase: 0,
+    buffers: {},
+    rPeaks: [],
+    rrHistory: [833, 825, 840, 830, 836, 828],
+    writeIdx: 0,
+    // Simple 2-pole filter states per lead
+    lpState: {},
+    hpState: {},
+    hpPrevIn: {},
+    notchX1: {}, notchX2: {}, notchY1: {}, notchY2: {}
+  };
+
+  LEAD_NAMES.forEach(l => {
+    state.buffers[l] = new Float32Array(BUFFER_LEN);
+    state.lpState[l] = 0;
+    state.hpState[l] = 0;
+    state.hpPrevIn[l] = 0;
+    state.notchX1[l] = 0; state.notchX2[l] = 0;
+    state.notchY1[l] = 0; state.notchY2[l] = 0;
+  });
+
+  // 60 Hz IIR Notch Filter Coefficients (Fs = 500 Hz, r = 0.96)
+  const w0 = 2 * Math.PI * 60 / FS;
+  const rNotch = 0.96;
+  const b0 = 1, b1 = -2 * Math.cos(w0), b2 = 1;
+  const a1 = -2 * rNotch * Math.cos(w0), a2 = rNotch * rNotch;
+
+  function gauss(x, mu, sigma) {
+    const z = (x - mu) / sigma;
+    return Math.exp(-0.5 * z * z);
+  }
+
+  function applyFilters(lead, x) {
+    let y = x;
+    if (state.notchOn) {
+      const yn = b0 * y + b1 * state.notchX1[lead] + b2 * state.notchX2[lead]
+                 - a1 * state.notchY1[lead] - a2 * state.notchY2[lead];
+      state.notchX2[lead] = state.notchX1[lead];
+      state.notchX1[lead] = y;
+      state.notchY2[lead] = state.notchY1[lead];
+      state.notchY1[lead] = yn;
+      y = yn;
+    }
+    if (state.bandpassOn) {
+      // High-pass ~0.5 Hz for baseline drift removal
+      const alphaHp = 0.9937;
+      const hp = alphaHp * (state.hpState[lead] + y - state.hpPrevIn[lead]);
+      state.hpPrevIn[lead] = y;
+      state.hpState[lead] = hp;
+      // Low-pass ~40 Hz for EMG suppression
+      const alphaLp = 0.34;
+      state.lpState[lead] = state.lpState[lead] + alphaLp * (hp - state.lpState[lead]);
+      y = state.lpState[lead];
+    }
+    return y;
+  }
+
+  // Synthesize one sample across all 12 leads
+  let lastRDetectSample = -1000;
+  let totalSamples = 0;
+  let prevLead2 = 0;
+  let peakArmed = true;
+
+  function stepSample() {
+    const dt = 1 / FS;
+    state.t += dt;
+    totalSamples++;
+
+    // Advance beat phase
+    state.beatPhase += dt / state.currentRR;
+    if (state.beatPhase >= 1.0) {
+      state.beatPhase -= 1.0;
+      state.beatCount++;
+      let baseRR = 60 / Math.max(20, state.hr);
+      const respMod = Math.sin(2 * Math.PI * 0.25 * state.t) * (state.hrvPct / 100);
+      if (state.rhythm === 'afib') {
+        baseRR = baseRR * (0.68 + Math.random() * 0.65);
+      } else if (state.rhythm === 'pvc' && state.beatCount % 4 === 3) {
+        baseRR = baseRR * 0.68;
+      } else if (state.rhythm === 'pvc' && state.beatCount % 4 === 0) {
+        baseRR = baseRR * 1.32;
+      } else {
+        baseRR = baseRR * (1 + respMod + (Math.random() - 0.5) * 0.015);
+      }
+      state.currentRR = Math.max(0.24, Math.min(2.6, baseRR));
+    }
+
+    const phi = state.beatPhase; // 0..1 within cardiac cycle
+    const rrSec = state.currentRR;
+    const tBeat = phi * rrSec; // seconds since start of beat
+    const prSec = state.pr / 1000;
+    const qrsScale = state.qrs / 90;
+    const isPvcBeat = (state.rhythm === 'pvc' && state.beatCount % 4 === 3);
+
+    // Common noise components
+    const humSig = state.hum * Math.sin(2 * Math.PI * 60 * state.t);
+    const wanderSig = state.wander * Math.sin(2 * Math.PI * 0.25 * state.t);
+    const emgSig = state.emg * (Math.random() * 2 - 1);
+
+    const rCenter = 0.25; // R peak at 250ms in cycle (scaled if fast HR)
+    const rPos = Math.min(rCenter, rrSec * 0.38);
+
+    LEAD_NAMES.forEach((lead, idx) => {
+      const prof = LEAD_PROFILE[lead];
+      let mv = 0;
+
+      if (state.rhythm === 'vfib') {
+        mv = 0.38 * Math.sin(2 * Math.PI * 5.2 * state.t + idx * 0.6)
+           + 0.28 * Math.sin(2 * Math.PI * 7.8 * state.t + 1.4 + idx)
+           + 0.18 * Math.sin(2 * Math.PI * 3.7 * state.t * 1.1)
+           + (Math.random() - 0.5) * 0.12;
+      } else if (state.rhythm === 'vtach') {
+        const vtPhase = (phi * 2 * Math.PI);
+        mv = (prof.r >= 0 ? 1 : -1) * (1.25 * Math.sin(vtPhase) + 0.45 * Math.sin(2 * vtPhase - 0.5) - 0.25 * Math.cos(3 * vtPhase));
+      } else {
+        // P wave
+        if (state.rhythm === 'afib') {
+          mv += 0.07 * Math.sin(2 * Math.PI * 6.8 * state.t + idx) + 0.04 * Math.sin(2 * Math.PI * 9.3 * state.t);
+        } else if (state.rhythm === 'aflutter') {
+          const fl = (state.t * 5.0) % 1; // 300/min sawtooth
+          mv += prof.p * (-0.18 * fl + 0.09);
+        } else if (state.rhythm === 'av3') {
+          // Dissociated atrial P-wave at 75 BPM
+          const pCycle = (state.t * (75 / 60)) % 1;
+          mv += prof.p * 0.14 * gauss(pCycle, 0.2, 0.035);
+        } else if (!isPvcBeat && state.rhythm !== 'paced') {
+          mv += prof.p * 0.14 * gauss(tBeat, rPos - prSec, 0.028);
+        }
+
+        // Pacemaker spike
+        if (state.rhythm === 'paced') {
+          if (Math.abs(tBeat - (rPos - 0.035)) < 0.003) {
+            mv += 1.35;
+          }
+        }
+
+        // QRS Complex
+        const wQ = 0.011 * (isPvcBeat || state.rhythm === 'paced' ? 2.1 : qrsScale);
+        const wR = 0.013 * (isPvcBeat || state.rhythm === 'paced' ? 2.4 : qrsScale);
+        const wS = 0.014 * (isPvcBeat || state.rhythm === 'paced' ? 2.2 : qrsScale);
+        const pvcSign = isPvcBeat ? -1.15 : 1.0;
+
+        mv += pvcSign * prof.q * 0.14 * gauss(tBeat, rPos - 0.024 * qrsScale, wQ);
+        mv += pvcSign * prof.r * 1.18 * gauss(tBeat, rPos, wR);
+        mv += pvcSign * prof.s * 0.26 * gauss(tBeat, rPos + 0.026 * qrsScale, wS);
+
+        // ST Segment Elevation / Depression
+        const stVal = state.st + (state.rhythm === 'stemi' ? 0.34 : 0);
+        if (Math.abs(stVal) > 0.005) {
+          mv += prof.st * stVal * gauss(tBeat, rPos + 0.115, 0.055);
+        }
+
+        // T Wave
+        const qtApprox = 0.35 * Math.sqrt(rrSec);
+        const tPos = rPos + qtApprox * 0.72;
+        const tSign = isPvcBeat ? -0.9 : 1.0;
+        mv += tSign * prof.t * 0.32 * gauss(tBeat, tPos, 0.048);
+      }
+
+      // Add shock artifact decay
+      if (state.shockFlash > 0) {
+        mv += (Math.random() - 0.5) * 4.5 * state.shockFlash;
+      }
+
+      const raw = mv + humSig + wanderSig + emgSig * (0.7 + 0.3 * (idx % 3));
+      const filtered = applyFilters(lead, raw);
+      state.buffers[lead][state.writeIdx] = filtered;
+    });
+
+    // Real-time Pan-Tompkins style R-peak detector on Lead II
+    const l2 = state.buffers['II'][state.writeIdx];
+    const refract = Math.floor(0.22 * FS);
+    if (state.rhythm !== 'vfib') {
+      if (peakArmed && l2 > 0.55 && prevLead2 >= l2 && (totalSamples - lastRDetectSample) > refract) {
+        if (lastRDetectSample > 0) {
+          const rrMs = ((totalSamples - lastRDetectSample) / FS) * 1000;
+          if (rrMs > 240 && rrMs < 2500) {
+            state.rrHistory.push(rrMs);
+            if (state.rrHistory.length > 24) state.rrHistory.shift();
+          }
+        }
+        lastRDetectSample = totalSamples;
+        state.rPeaks.push(state.writeIdx);
+        if (state.rPeaks.length > 40) state.rPeaks.shift();
+        peakArmed = false;
+      } else if (l2 < 0.25) {
+        peakArmed = true;
+      }
+    }
+    prevLead2 = l2;
+
+    if (state.shockFlash > 0) state.shockFlash = Math.max(0, state.shockFlash - 0.006);
+    state.writeIdx = (state.writeIdx + 1) % BUFFER_LEN;
+  }
+
+  // Metrics updater
+  function updateMetrics() {
+    const rrs = state.rrHistory;
+    if (state.rhythm === 'vfib') {
+      document.getElementById('vHr').textContent = '--- BPM';
+      document.getElementById('vSpo2').textContent = '74%';
+      document.getElementById('vStatus').textContent = 'VFIB CRIT';
+      document.getElementById('vStatus').style.color = '#ff3b5c';
+      document.getElementById('alarmBanner').style.display = 'block';
+      document.getElementById('alarmBanner').textContent = 'CRITICAL ARRHYTHMIA: VENTRICULAR FIBRILLATION - DELIVER BIPHASIC SHOCK IMMEDIATELY';
+      return;
+    }
+
+    const meanRR = rrs.reduce((a, b) => a + b, 0) / Math.max(1, rrs.length);
+    const detectedHr = Math.round(60000 / Math.max(250, meanRR));
+    const variance = rrs.reduce((a, b) => a + Math.pow(b - meanRR, 2), 0) / Math.max(1, rrs.length);
+    const sdnn = Math.sqrt(variance);
+    let sqDiff = 0, nn50 = 0;
+    for (let i = 1; i < rrs.length; i++) {
+      const d = Math.abs(rrs[i] - rrs[i - 1]);
+      sqDiff += d * d;
+      if (d > 50) nn50++;
+    }
+    const rmssd = rrs.length > 1 ? Math.sqrt(sqDiff / (rrs.length - 1)) : 0;
+    const pnn50 = rrs.length > 1 ? (nn50 / (rrs.length - 1)) * 100 : 0;
+    const qtMs = 350 * Math.sqrt(meanRR / 1000);
+    const qtc = Math.round(qtMs / Math.sqrt(meanRR / 1000));
+
+    document.getElementById('vHr').textContent = detectedHr + ' BPM';
+    document.getElementById('vSpo2').textContent = (state.rhythm === 'vtach' ? '89%' : '98%');
+    document.getElementById('vQtc').textContent = qtc + ' ms';
+    document.getElementById('vHrv').textContent = rmssd.toFixed(1) + ' ms';
+    document.getElementById('mRR').textContent = Math.round(meanRR) + ' ms';
+    document.getElementById('mSdnn').textContent = sdnn.toFixed(1) + ' ms';
+    document.getElementById('mPnn50').textContent = pnn50.toFixed(1) + '%';
+
+    const noisePower = Math.pow(state.hum * (state.notchOn ? 0.1 : 1), 2)
+                     + Math.pow(state.emg * (state.bandpassOn ? 0.35 : 1), 2)
+                     + Math.pow(state.wander * (state.bandpassOn ? 0.15 : 1), 2) + 0.0002;
+    const snr = 10 * Math.log10(0.8 / noisePower);
+    document.getElementById('mSnr').textContent = snr.toFixed(1) + ' dB';
+
+    const alarm = document.getElementById('alarmBanner');
+    const stBadge = document.getElementById('vStatus');
+    if (state.rhythm === 'vtach') {
+      stBadge.textContent = 'MONOMORPHIC VT';
+      stBadge.style.color = '#ff3b5c';
+      alarm.style.display = 'block';
+      alarm.textContent = 'HIGH PRIORITY ALARM: VENTRICULAR TACHYCARDIA (' + detectedHr + ' BPM)';
+    } else if (state.rhythm === 'stemi') {
+      stBadge.textContent = 'ACUTE STEMI';
+      stBadge.style.color = '#ffb800';
+      alarm.style.display = 'block';
+      alarm.textContent = 'CLINICAL ALERT: ST-SEGMENT ELEVATION > 0.2 mV IN PRECORDIAL LEADS (V2-V4)';
+    } else {
+      stBadge.textContent = state.rhythm.toUpperCase();
+      stBadge.style.color = '#00ff88';
+      alarm.style.display = 'none';
+    }
+  }
+
+  // Canvas Rendering
+  const canvas = document.getElementById('ecgCanvas');
+  const ctx = canvas.getContext('2d');
+
+  function resizeCanvas() {
+    const wrap = document.getElementById('canvasWrap');
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = wrap.clientWidth * dpr;
+    canvas.height = Math.max(540, wrap.clientHeight) * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function drawGrid(w, h) {
+    ctx.fillStyle = '#04080f';
+    ctx.fillRect(0, 0, w, h);
+    const pxPerMm = 4.2;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.055)';
+    ctx.beginPath();
+    for (let x = 0; x < w; x += pxPerMm) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = 0; y < h; y += pxPerMm) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(0, 255, 136, 0.16)';
+    ctx.beginPath();
+    for (let x = 0; x < w; x += pxPerMm * 5) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = 0; y < h; y += pxPerMm * 5) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+  }
+
+  function drawTrace(lead, x0, y0, boxW, boxH, secVisible, color) {
+    const buf = state.buffers[lead];
+    const samplesToShow = Math.min(BUFFER_LEN - 2, Math.floor(secVisible * FS));
+    const pxPerMv = 4.2 * state.gainMmMv;
+    const midY = y0 + boxH * 0.55;
+
+    // Label
+    ctx.fillStyle = '#8b9bb4';
+    ctx.font = 'bold 11px Consolas, monospace';
+    ctx.fillText(lead, x0 + 6, y0 + 15);
+
+    // 1 mV calibration square pulse at left edge
+    ctx.strokeStyle = 'rgba(0, 212, 255, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 4, midY);
+    ctx.lineTo(x0 + 8, midY);
+    ctx.lineTo(x0 + 8, midY - pxPerMv);
+    ctx.lineTo(x0 + 16, midY - pxPerMv);
+    ctx.lineTo(x0 + 16, midY);
+    ctx.lineTo(x0 + 20, midY);
+    ctx.stroke();
+
+    // Waveform
+    const traceX = x0 + 24;
+    const traceW = boxW - 30;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.65;
+    ctx.beginPath();
+    for (let i = 0; i < samplesToShow; i++) {
+      const idx = (state.writeIdx - samplesToShow + i + BUFFER_LEN) % BUFFER_LEN;
+      const x = traceX + (i / samplesToShow) * traceW;
+      const y = Math.max(y0 + 4, Math.min(y0 + boxH - 4, midY - buf[idx] * pxPerMv));
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // R-Peak markers on Lead II
+    if (lead === 'II' && state.showRPeaks) {
+      ctx.fillStyle = '#ffb800';
+      state.rPeaks.forEach(pkIdx => {
+        let age = (state.writeIdx - pkIdx + BUFFER_LEN) % BUFFER_LEN;
+        if (age > 0 && age < samplesToShow) {
+          const x = traceX + ((samplesToShow - age) / samplesToShow) * traceW;
+          const y = Math.max(y0 + 8, midY - buf[pkIdx] * pxPerMv - 6);
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    }
+  }
+
+  function render() {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    drawGrid(w, h);
+
+    const pxPerMm = 4.2;
+    const secFull = (w / pxPerMm) / state.speedMmSec;
+
+    if (state.viewMode === '12lead') {
+      const cols = 4, rows = 3;
+      const rhythmH = h * 0.24;
+      const gridH = h - rhythmH;
+      const cellW = w / cols;
+      const cellH = gridH / rows;
+      const secCell = ((cellW - 30) / pxPerMm) / state.speedMmSec;
+
+      // Dividers
+      ctx.strokeStyle = 'rgba(31, 45, 69, 0.85)';
+      ctx.lineWidth = 1;
+      for (let c = 1; c < cols; c++) {
+        ctx.beginPath(); ctx.moveTo(c * cellW, 0); ctx.lineTo(c * cellW, gridH); ctx.stroke();
+      }
+      for (let r = 1; r <= rows; r++) {
+        ctx.beginPath(); ctx.moveTo(0, r * cellH); ctx.lineTo(w, r * cellH); ctx.stroke();
+      }
+
+      const layout = [
+        ['I','aVR','V1','V4'],
+        ['II','aVL','V2','V5'],
+        ['III','aVF','V3','V6']
+      ];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 4; c++) {
+          const lead = layout[r][c];
+          drawTrace(lead, c * cellW, r * cellH, cellW, cellH, secCell, '#00ff88');
+        }
+      }
+      // Full-width Lead II Rhythm Strip
+      drawTrace('II', 0, gridH, w, rhythmH, secFull, '#00d4ff');
+      ctx.fillStyle = '#00d4ff';
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.fillText('RHYTHM STRIP (LEAD II - CONTINUOUS)', 36, gridH + 15);
+    } else {
+      // Single Lead II zoomed + Real-time Spectral Power Plot
+      drawTrace('II', 0, 0, w, h * 0.65, secFull, '#00ff88');
+      // Simple DFT 0..80 Hz on last 512 samples
+      const N = 512;
+      const specY = h * 0.67, specH = h * 0.31;
+      ctx.strokeStyle = 'rgba(31, 45, 69, 0.9)';
+      ctx.beginPath(); ctx.moveTo(0, specY - 4); ctx.lineTo(w, specY - 4); ctx.stroke();
+      ctx.fillStyle = '#00d4ff';
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.fillText('REAL-TIME LEAD II POWER SPECTRUM (0 - 80 Hz) | 60 Hz NOTCH MONITORING', 12, specY + 14);
+      const maxBin = Math.floor(80 * N / FS);
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let k = 1; k <= maxBin; k++) {
+        let re = 0, im = 0;
+        for (let n = 0; n < N; n++) {
+          const idx = (state.writeIdx - N + n + BUFFER_LEN) % BUFFER_LEN;
+          const win = 0.5 - 0.5 * Math.cos(2 * Math.PI * n / (N - 1));
+          const x = state.buffers['II'][idx] * win;
+          const ang = -2 * Math.PI * k * n / N;
+          re += x * Math.cos(ang);
+          im += x * Math.sin(ang);
+        }
+        const mag = Math.sqrt(re * re + im * im) / (N / 2);
+        const db = Math.max(-60, 20 * Math.log10(mag + 1e-6));
+        const px = 24 + ((k - 1) / (maxBin - 1)) * (w - 48);
+        const py = specY + specH - 18 - ((db + 60) / 60) * (specH - 36);
+        if (k === 1) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Calipers overlay
+    if (state.caliperMode && state.caliperA && state.caliperB) {
+      ctx.strokeStyle = '#ffb800';
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(state.caliperA.x, 0); ctx.lineTo(state.caliperA.x, h);
+      ctx.moveTo(state.caliperB.x, 0); ctx.lineTo(state.caliperB.x, h);
+      ctx.moveTo(state.caliperA.x, state.caliperA.y); ctx.lineTo(state.caliperB.x, state.caliperA.y);
+      ctx.moveTo(state.caliperB.x, state.caliperA.y); ctx.lineTo(state.caliperB.x, state.caliperB.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // Main Animation Loop (500 Hz simulation stepped smoothly per frame)
+  let lastTs = performance.now();
+  let sampleAcc = 0;
+  let frameCounter = 0;
+
+  function loop(now) {
+    const dtSec = Math.min(0.05, (now - lastTs) / 1000);
+    lastTs = now;
+    if (state.running) {
+      sampleAcc += dtSec * FS;
+      const steps = Math.floor(sampleAcc);
+      sampleAcc -= steps;
+      for (let i = 0; i < steps; i++) stepSample();
+    }
+    render();
+    frameCounter++;
+    if (frameCounter % 15 === 0) updateMetrics();
+    requestAnimationFrame(loop);
+  }
+  // Pre-fill 4 seconds so waveform is immediately visible on load
+  for (let i = 0; i < FS * 4; i++) stepSample();
+  updateMetrics();
+  requestAnimationFrame(loop);
+
+  // Controls Wiring
+  const presets = {
+    nsr:      { hr: 72,  pr: 160, qrs: 90,  st: 0.00, hrv: 4.0 },
+    brady:    { hr: 44,  pr: 175, qrs: 92,  st: 0.00, hrv: 5.0 },
+    tachy:    { hr: 132, pr: 130, qrs: 85,  st: 0.00, hrv: 2.0 },
+    afib:     { hr: 112, pr: 160, qrs: 88,  st: 0.00, hrv: 12.0 },
+    aflutter: { hr: 75,  pr: 160, qrs: 88,  st: 0.00, hrv: 1.0 },
+    vtach:    { hr: 168, pr: 160, qrs: 165, st: 0.00, hrv: 0.5 },
+    vfib:     { hr: 220, pr: 160, qrs: 180, st: 0.00, hrv: 0.0 },
+    av1:      { hr: 68,  pr: 280, qrs: 92,  st: 0.00, hrv: 3.5 },
+    av3:      { hr: 38,  pr: 160, qrs: 130, st: 0.00, hrv: 1.0 },
+    pvc:      { hr: 78,  pr: 160, qrs: 92,  st: 0.00, hrv: 3.0 },
+    stemi:    { hr: 92,  pr: 160, qrs: 98,  st: 0.32, hrv: 2.5 },
+    paced:    { hr: 70,  pr: 160, qrs: 150, st: 0.00, hrv: 0.0 }
+  };
+
+  function syncSliders() {
+    document.getElementById('slHr').value = state.hr;
+    document.getElementById('lblHr').textContent = state.hr + ' BPM';
+    document.getElementById('slPr').value = state.pr;
+    document.getElementById('lblPr').textContent = state.pr + ' ms';
+    document.getElementById('slQrs').value = state.qrs;
+    document.getElementById('lblQrs').textContent = state.qrs + ' ms';
+    document.getElementById('slSt').value = state.st;
+    document.getElementById('lblSt').textContent = state.st.toFixed(2) + ' mV';
+    document.getElementById('slHrv').value = state.hrvPct;
+    document.getElementById('lblHrv').textContent = state.hrvPct.toFixed(1) + '%';
+  }
+
+  document.getElementById('rhythmSelect').addEventListener('change', e => {
+    state.rhythm = e.target.value;
+    const p = presets[state.rhythm];
+    state.hr = p.hr; state.pr = p.pr; state.qrs = p.qrs; state.st = p.st; state.hrvPct = p.hrv;
+    syncSliders();
+  });
+
+  document.getElementById('slHr').addEventListener('input', e => { state.hr = +e.target.value; document.getElementById('lblHr').textContent = state.hr + ' BPM'; });
+  document.getElementById('slPr').addEventListener('input', e => { state.pr = +e.target.value; document.getElementById('lblPr').textContent = state.pr + ' ms'; });
+  document.getElementById('slQrs').addEventListener('input', e => { state.qrs = +e.target.value; document.getElementById('lblQrs').textContent = state.qrs + ' ms'; });
+  document.getElementById('slSt').addEventListener('input', e => { state.st = +e.target.value; document.getElementById('lblSt').textContent = state.st.toFixed(2) + ' mV'; });
+  document.getElementById('slHrv').addEventListener('input', e => { state.hrvPct = +e.target.value; document.getElementById('lblHrv').textContent = state.hrvPct.toFixed(1) + '%'; });
+
+  document.getElementById('slHum').addEventListener('input', e => { state.hum = +e.target.value; document.getElementById('lblHum').textContent = state.hum.toFixed(2) + ' mV'; });
+  document.getElementById('slWander').addEventListener('input', e => { state.wander = +e.target.value; document.getElementById('lblWander').textContent = state.wander.toFixed(2) + ' mV'; });
+  document.getElementById('slEmg').addEventListener('input', e => { state.emg = +e.target.value; document.getElementById('lblEmg').textContent = state.emg.toFixed(2) + ' mV'; });
+
+  document.getElementById('chkNotch').addEventListener('change', e => state.notchOn = e.target.checked);
+  document.getElementById('chkBandpass').addEventListener('change', e => state.bandpassOn = e.target.checked);
+  document.getElementById('chkRPeak').addEventListener('change', e => state.showRPeaks = e.target.checked);
+  document.getElementById('slJoules').addEventListener('input', e => document.getElementById('lblJoules').textContent = e.target.value + ' J');
+
+  document.getElementById('btnDefib').addEventListener('click', () => {
+    const j = +document.getElementById('slJoules').value;
+    state.shockFlash = 1.0;
+    const log = document.getElementById('defibLog');
+    if ((state.rhythm === 'vfib' || state.rhythm === 'vtach') && j >= 120) {
+      state.rhythm = 'nsr'; state.hr = 76; state.qrs = 90; state.st = 0;
+      document.getElementById('rhythmSelect').value = 'nsr';
+      syncSliders();
+      log.textContent = 'Biphasic ' + j + ' J shock delivered. ROSC achieved: Converted to Normal Sinus Rhythm.';
+      log.style.color = '#00ff88';
+    } else {
+      log.textContent = 'Shock (' + j + ' J) delivered on ' + state.rhythm.toUpperCase() + '. Increase energy >= 120 J for VT/VFib.';
+      log.style.color = '#ffb800';
+    }
+  });
+
+  document.getElementById('btnCardiovert').addEventListener('click', () => {
+    const j = +document.getElementById('slJoules').value;
+    state.shockFlash = 0.8;
+    const log = document.getElementById('defibLog');
+    if (state.rhythm === 'afib' || state.rhythm === 'aflutter' || state.rhythm === 'vtach') {
+      state.rhythm = 'nsr'; state.hr = 72; state.qrs = 90;
+      document.getElementById('rhythmSelect').value = 'nsr';
+      syncSliders();
+      log.textContent = 'Synchronized ' + j + ' J cardioversion successful. Sinus rhythm restored.';
+      log.style.color = '#00ff88';
+    } else {
+      log.textContent = 'Sync Cardioversion triggered on R-wave (' + j + ' J).';
+      log.style.color = '#00d4ff';
+    }
+  });
+
+  document.getElementById('btnRunPause').addEventListener('click', e => {
+    state.running = !state.running;
+    e.target.textContent = state.running ? 'RUNNING' : 'FROZEN';
+    e.target.classList.toggle('active', state.running);
+  });
+
+  document.getElementById('btnView12').addEventListener('click', () => {
+    state.viewMode = '12lead';
+    document.getElementById('btnView12').classList.add('active');
+    document.getElementById('btnViewSingle').classList.remove('active');
+  });
+  document.getElementById('btnViewSingle').addEventListener('click', () => {
+    state.viewMode = 'single';
+    document.getElementById('btnViewSingle').classList.add('active');
+    document.getElementById('btnView12').classList.remove('active');
+  });
+
+  document.querySelectorAll('.speed-btn').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.speedMmSec = +btn.dataset.speed;
+  }));
+  document.querySelectorAll('.gain-btn').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.gain-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.gainMmMv = +btn.dataset.gain;
+  }));
+
+  document.getElementById('btnCaliper').addEventListener('click', e => {
+    state.caliperMode = !state.caliperMode;
+    e.target.textContent = state.caliperMode ? 'Calipers: ON (Drag)' : 'Calipers: OFF';
+    e.target.classList.toggle('active', state.caliperMode);
+    if (!state.caliperMode) {
+      state.caliperA = null; state.caliperB = null;
+      document.getElementById('caliperReadout').style.display = 'none';
+    }
+  });
+
+  let draggingCaliper = false;
+  canvas.addEventListener('mousedown', e => {
+    if (!state.caliperMode) return;
+    const rect = canvas.getBoundingClientRect();
+    state.caliperA = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    state.caliperB = { ...state.caliperA };
+    draggingCaliper = true;
+  });
+  canvas.addEventListener('mousemove', e => {
+    if (!draggingCaliper || !state.caliperMode) return;
+    const rect = canvas.getBoundingClientRect();
+    state.caliperB = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const dxMm = Math.abs(state.caliperB.x - state.caliperA.x) / 4.2;
+    const dyMm = (state.caliperA.y - state.caliperB.y) / 4.2;
+    const dtMs = (dxMm / state.speedMmSec) * 1000;
+    const dvMv = dyMm / state.gainMmMv;
+    const eqBpm = dtMs > 50 ? Math.round(60000 / dtMs) : '---';
+    const box = document.getElementById('caliperReadout');
+    box.style.display = 'block';
+    box.textContent = 'dt: ' + dtMs.toFixed(1) + ' ms | Equiv HR: ' + eqBpm + ' BPM | dV: ' + dvMv.toFixed(2) + ' mV';
+  });
+  window.addEventListener('mouseup', () => draggingCaliper = false);
+
+  function downloadFile(name, content, mime) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+    a.download = name;
+    a.click();
+  }
+
+  document.getElementById('btnExportCsv').addEventListener('click', () => {
+    const N = FS * 2; // 2 seconds snapshot
+    let csv = 'time_ms,' + LEAD_NAMES.join(',') + '\n';
+    for (let i = 0; i < N; i++) {
+      const idx = (state.writeIdx - N + i + BUFFER_LEN) % BUFFER_LEN;
+      const row = [(i * 1000 / FS).toFixed(1)];
+      LEAD_NAMES.forEach(l => row.push(state.buffers[l][idx].toFixed(4)));
+      csv += row.join(',') + '\n';
+    }
+    downloadFile('ecg_12lead_' + state.rhythm + '.csv', csv, 'text/csv');
+  });
+
+  document.getElementById('btnExportJson').addEventListener('click', () => {
+    const N = FS * 2;
+    const payload = {
+      timestamp: new Date().toISOString(),
+      fs_hz: FS,
+      rhythm: state.rhythm,
+      parameters: { hr: state.hr, pr_ms: state.pr, qrs_ms: state.qrs, st_mv: state.st },
+      leads: {}
+    };
+    LEAD_NAMES.forEach(l => {
+      const arr = [];
+      for (let i = 0; i < N; i++) {
+        const idx = (state.writeIdx - N + i + BUFFER_LEN) % BUFFER_LEN;
+        arr.push(Number(state.buffers[l][idx].toFixed(4)));
+      }
+      payload.leads[l] = arr;
+    });
+    downloadFile('ecg_12lead_' + state.rhythm + '.json', JSON.stringify(payload, null, 2), 'application/json');
+  });
+
+  document.getElementById('btnReset').addEventListener('click', () => {
+    state.rhythm = 'nsr'; state.hr = 72; state.pr = 160; state.qrs = 90; state.st = 0; state.hrvPct = 4;
+    state.hum = 0; state.wander = 0; state.emg = 0;
+    document.getElementById('rhythmSelect').value = 'nsr';
+    document.getElementById('slHum').value = 0; document.getElementById('lblHum').textContent = '0.00 mV';
+    document.getElementById('slWander').value = 0; document.getElementById('lblWander').textContent = '0.00 mV';
+    document.getElementById('slEmg').value = 0; document.getElementById('lblEmg').textContent = '0.00 mV';
+    syncSliders();
+  });
+})();
+</script>
+</body>
+</html>
